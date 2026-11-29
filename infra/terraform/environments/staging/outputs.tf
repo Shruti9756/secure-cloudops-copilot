@@ -61,6 +61,15 @@ output "document_queue_summary" {
   }
 }
 
+output "document_storage_summary" {
+  description = "Optional private bucket for redacted staging document text."
+
+  value = try({
+    bucket_name = aws_s3_bucket.document_store[0].bucket
+    bucket_arn  = aws_s3_bucket.document_store[0].arn
+  }, null)
+}
+
 output "publisher_task_definition_arn" {
   description = "Staging outbox publisher task definition; the publisher service starts with zero running tasks."
   value       = try(aws_ecs_task_definition.publisher[0].arn, null)

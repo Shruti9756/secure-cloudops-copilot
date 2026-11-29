@@ -23,10 +23,16 @@ resource "aws_ecs_task_definition" "api" {
     essential = true
     environment = [
       { name = "APP_ENV", value = "staging" },
+      { name = "AWS_REGION", value = var.aws_region },
       { name = "IDENTITY_PROVIDER", value = "cognito" },
       { name = "COGNITO_ISSUER", value = var.staging_cognito_issuer },
       { name = "COGNITO_APP_CLIENT_ID", value = var.staging_cognito_app_client_id },
       { name = "CORS_ALLOWED_ORIGINS", value = var.staging_frontend_origin },
+      { name = "DOCUMENT_STORAGE_BACKEND", value = var.staging_document_storage_backend },
+      {
+        name  = "DOCUMENT_STORAGE_S3_BUCKET"
+        value = local.staging_document_storage_enabled ? aws_s3_bucket.document_store[0].bucket : ""
+      },
       { name = "DATABASE_HOST", value = aws_db_instance.staging[0].address },
       { name = "DATABASE_PORT", value = tostring(aws_db_instance.staging[0].port) },
       { name = "DATABASE_NAME", value = aws_db_instance.staging[0].db_name },
@@ -63,6 +69,9 @@ resource "aws_ecs_task_definition" "api" {
   tags = {
     Name = "secure-cloudops-${var.environment}-api"
   }
+
+  depends_on = [aws_iam_role_policy.api_document_store_access]
+
   lifecycle {
     precondition {
       condition = (

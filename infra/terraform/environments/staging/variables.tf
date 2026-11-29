@@ -112,3 +112,15 @@ variable "staging_document_queue_backend" {
     error_message = "staging_document_queue_backend must be disabled or sqs."
   }
 }
+
+variable "staging_document_storage_backend" {
+  description = "Redacted-document storage. Select s3 only for an explicitly reviewed staging test."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+
+  validation {
+    condition     = contains(["disabled", "s3"], var.staging_document_storage_backend)
+    error_message = "staging_document_storage_backend must be disabled or s3."
+  }
+}

@@ -12,11 +12,18 @@ infrastructure attempt partially created resources, encountered two IAM
 denials, and was cleaned up. A separately approved retry provisioned the
 runtime, verified database bootstrap in the approved Fargate image, and
 removed the runtime. The operator verified runtime OFF with a fresh clean
-Terraform plan and direct AWS absence checks. No identity-seed execution
-was confirmed; application startup and a full running-service/API-origin
-start/shutdown cycle remain untested on AWS. The disposable database was
-deleted, so its bootstrapped schema and role are no longer live. This document does
-not approve another live session. Do not execute the future live phases yet.** Keep
+Terraform plan and direct AWS absence checks. On 29 November, an identity-only
+session verified one database-bootstrap task and one identity-seed task in the
+approved Fargate image; both stopped with exit code 0 and their expected
+completion logs. Cleanup removed the runtime and a fresh runtime-OFF plan
+reported no changes. Direct checks found RDS and the private ALB absent, no
+RUNNING or PENDING tasks, and the API and worker services INACTIVE. The direct
+ElastiCache read was denied by IAM; Terraform reported the cache destroyed,
+but direct absence was not independently verified. The disposable database,
+schema, restricted role, and seeded identity rows are gone. API/worker/publisher
+tasks were not started; application startup and the browser-to-API path remain
+untested on AWS. This document does not approve another live session. Do not
+execute future live phases until separately reviewed and approved.** Keep
 `runtime_enabled=false`, `staging_document_queue_backend="disabled"`,
 `staging_api_connection_mode="disabled"`, and all ECS service desired
 counts at zero while resolving the holds below.
@@ -40,6 +47,16 @@ staging data. Never copy this procedure into development or production.
 | Approved commit tag (bootstrap-tested; runtime now OFF) | `ab3731499a44cf9d05cfa26ca751aa8cf3c89c6a` |
 | Verified top-level registry digest | `sha256:8b02063529e4dc1aa931b18c21bd14b902e55fb73f0cde6dcf09a5e9b7097c37` |
 | Verified manifest media type | `application/vnd.docker.distribution.manifest.v2+json` (single image manifest) |
+| Optional document storage | `staging_document_storage_backend="disabled"` by default; select `"s3"` only in a reviewed test plan |
+
+When S3 storage is selected, Terraform retains the private versioned document
+bucket while the backend variable remains `s3`, including when the disposable
+runtime is switched off. The API task role can write redacted text and create
+version-pinned downloads only under the controlled tenant-document prefix; the
+application still enforces tenant authorization. Current document objects do
+not expire automatically, so explicitly plan their retention/deletion. This
+bucket and policy are definitions only until a reviewed plan is applied and
+live upload/download checks pass.
 
 [Publication evidence](api-image-security.md#replacement-api-image-publication--verified-18-october-2026)
 records the successful CI run and operator's ECR lookup. The API, worker,
@@ -546,6 +563,45 @@ not started, the CloudFront API connection remained disabled, and no
 document upload or AI test was performed. Both 28 October windows are
 closed; old plans, attempt flags, and fixed-deadline chat blocks must not
 be reused to start another session.
+
+### Identity-only runtime, bootstrap, seed, and cleanup — 29 November 2026
+
+A fresh runtime-on plan contained **21 additions, 1 update, and 0 destroys**.
+The reviewed API security-group change retained its baseline ingress and
+egress rules and added only the expected private-ALB ingress. The runtime was
+applied with API and worker desired counts at zero. No application service was
+started.
+
+The recorded database-bootstrap task
+`arn:aws:ecs:us-east-1:291667884598:task/secure-cloudops-staging-cluster/b9283dc98a2f4075b2056c40f04d8c41`
+was verified `STOPPED` with exit code **0**, the approved image digest from
+section 1, and the exact log `Database bootstrap completed.`
+
+The recorded identity-seed task
+`arn:aws:ecs:us-east-1:291667884598:task/secure-cloudops-staging-cluster/6ce2490af2384a54ac8dac2f63c250a4`
+was verified `STOPPED` with exit code **0**, the same approved image digest,
+and the expected completion log confirming creation of the synthetic
+organization, tenant, user, and manager membership. The Cognito subject is
+intentionally not recorded.
+
+Cleanup completed with **0 additions, 1 update, and 21 destroys**. The
+in-place API security-group update removed the temporary ALB ingress rule
+while preserving the baseline ingress and all egress rules. The fresh
+runtime-OFF plan reported **no changes**. Direct AWS checks confirmed the RDS
+database and private API ALB absent, no tasks with desired status RUNNING or
+PENDING, and both API and worker services `INACTIVE` with desired/running/
+pending counts of zero. The ElastiCache `DescribeReplicationGroups` check was
+denied by IAM, so the cache's direct AWS absence was not independently
+confirmed; Terraform reported it destroyed and the follow-up plan was clean.
+The database deletion permanently removed the session's schema, restricted
+role, and seeded rows. The staging Cognito user and static website remain.
+
+This proves the bootstrap and identity seed only. It does not prove
+application-user database login, API or worker startup, CloudFront-to-API
+routing, document storage/ingestion, answer generation, or the full
+application-service shutdown path. A later test needs a new approved session,
+fresh plan, database bootstrap, and identity seed; do not reuse the old plan,
+launcher, task receipt, or session deadline.
 
 ## 5. Future live phases — hold until separately approved
 

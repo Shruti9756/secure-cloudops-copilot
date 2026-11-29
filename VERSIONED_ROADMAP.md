@@ -289,7 +289,7 @@
 
 **Purpose:** Deploy the proven system on AWS using infrastructure as code. Start with a cost-conscious staging setup; do not keep all services running continuously while learning.
 
-## Verified checkpoint — 28 October 2026
+## Verified checkpoints — 28 October and 29 November 2026
 
 The AWS foundations are substantially built, but V0.4 is not release-ready.
 The operator verified a bounded runtime apply (**21 added, 1 changed, 0
@@ -299,11 +299,24 @@ reported no changes; direct AWS checks confirmed RDS/Valkey/ALB absence,
 no tasks with desired status RUNNING, and one recent task record STOPPED.
 Evidence: [controlled session runbook](docs/deployment/staging-session-runbook.md).
 
-No identity-seed execution was confirmed. API/worker/publisher services
-were not started, and the browser-to-API/ingestion/answer flow remains
-unverified. The disposable database was deleted, including the schema and
-role just tested. Runtime remains OFF. These checkpoints are not a claim
-that the application is fully deployed or that a new live session is approved.
+On 29 November, a separate identity-only session verified both the recorded
+database-bootstrap task and the restricted identity-seed task in the approved
+Fargate image. Each stopped with exit code 0 and its expected completion log.
+The seed confirmed creation of the synthetic organization, tenant, user, and
+manager membership for the operator-supplied staging Cognito subject; no
+subject value is recorded here. Cleanup completed (**0 added, 1 changed, 21
+destroyed**) and a fresh runtime-OFF plan reported no changes. Direct AWS
+checks confirmed RDS and the private ALB absent, no RUNNING or PENDING ECS
+tasks, and both API and worker services INACTIVE. The ElastiCache direct-read
+check was denied by IAM; Terraform reported the cache destroyed and the
+runtime-OFF plan was clean, but direct ElastiCache absence was not independently
+verified.
+
+The disposable database was deleted, including its schema, restricted role,
+and seeded identity rows. API/worker/publisher tasks were not started, and the
+browser-to-API/ingestion/answer flow remains unverified. Runtime is OFF. These
+checkpoints do not mean the application is fully deployed or approve another
+live session.
 
 ## Infrastructure as code
 
@@ -324,7 +337,7 @@ that the application is fully deployed or that a new live session is approved.
 - [ ] Use CloudFront HTTPS for the frontend; design the API's HTTPS entry point and Application Load Balancer separately.
 - [ ] Move PostgreSQL to Amazon RDS with backups, encryption, and private access. Private encrypted provisioning and controlled schema/role bootstrap passed; application-user connection, application use, and backup recovery remain unverified.
 - [ ] Move Redis to Amazon ElastiCache when the workload needs distributed cloud caching. Single-node Valkey provisioning/authentication/TLS settings passed; API/worker connectivity and shared state are not yet proven on AWS.
-- [ ] Use S3 as the source-document store with encryption, versioning, lifecycle rules, and least-privilege policies.
+- [ ] Use S3 to store redacted extracted document text with encryption, versioning, lifecycle rules, and least-privilege policies. The API adapter and an opt-in private/versioned staging bucket with API-task-role access are now defined; a reviewed apply, live upload, authorized presigned download, and retained-object cleanup test remain unverified. Original uploaded files are not stored in S3.
 - [ ] Replace local ingestion triggering with Amazon SQS and a dead-letter queue. Queue/outbox/consumer foundations exist; live staging delivery, processing, and DLQ behavior remain unverified.
 - [ ] Use Amazon Secrets Manager for database credentials and sensitive configuration. Bootstrap password injection passed; application/worker/publisher secret consumption remains to be tested.
 - [ ] Use IAM task roles with least privilege for each ECS service.

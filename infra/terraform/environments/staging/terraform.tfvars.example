@@ -6,6 +6,9 @@ environment = "staging"
 runtime_enabled = false
 # Keep disabled until the publisher, worker image, and live-test procedure are ready.
 staging_document_queue_backend = "disabled"
+# Keep disabled unless a reviewed staging test needs the private redacted-text bucket.
+# Keep this set to "s3" during runtime cleanup if the bucket and its current objects must persist.
+staging_document_storage_backend = "disabled"
 owner       = "your-name-or-team"
 cost_center = "personal-learning"
 network_vpc_cidr           = "10.41.0.0/16"
