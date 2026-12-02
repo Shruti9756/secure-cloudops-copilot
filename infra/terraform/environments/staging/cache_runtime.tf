@@ -10,6 +10,7 @@ resource "aws_secretsmanager_secret_version" "cache_auth" {
 }
 
 ephemeral "aws_secretsmanager_secret_version" "cache_auth" {
+  count      = var.runtime_enabled ? 1 : 0
   secret_id  = aws_secretsmanager_secret_version.cache_auth.secret_id
   version_id = aws_secretsmanager_secret_version.cache_auth.version_id
 
@@ -35,7 +36,7 @@ resource "aws_elasticache_replication_group" "staging" {
   transit_encryption_mode    = "required"
   at_rest_encryption_enabled = true
 
-  auth_token_wo              = ephemeral.aws_secretsmanager_secret_version.cache_auth.secret_string
+  auth_token_wo              = one(ephemeral.aws_secretsmanager_secret_version.cache_auth[*].secret_string)
   auth_token_wo_version      = aws_secretsmanager_secret_version.cache_auth.secret_string_wo_version
   auth_token_update_strategy = "ROTATE"
 

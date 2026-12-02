@@ -102,6 +102,37 @@ job has OIDC permission; the build/scan job does not. Publication uses the
 exact scanned archive rather than a rebuild. No ECS deployment, database
 migration, service start, or runtime-on apply is performed by this path.
 
+## Staging Terraform plan-only role — applied; CI run pending
+
+The `github-delivery` Terraform root now defines a separate
+`secure-cloudops-github-staging-terraform-plan` role. Its trust is pinned to
+the same exact repository and branch subject as the smoke and publisher roles.
+The manual `plan_staging_terraform` workflow input defaults to `false` and is
+available only on `codex/v04-aws-platform` in this repository.
+
+This job plans the staging platform root with runtime, queue, and document
+storage disabled. It uses the real remote staging state and the backend's S3
+lock, but passes `-refresh=false`. That option is deliberate: Terraform state
+contains sensitive infrastructure data, and the staging state also manages
+write-only Secrets Manager versions. The plan role can read the exact staging
+state object, list only its key prefix, and create/read/delete only its `.tflock`
+object; it cannot write the state object or call AWS service APIs to refresh
+managed resources. It receives only `sts:GetCallerIdentity` for account
+verification. The runtime-off plan does not request secret values.
+
+Because refresh is disabled, this CI plan compares the checked-in
+configuration with the latest remote Terraform state but **does not detect
+drift in live AWS resources**. No binary plan is saved or uploaded, and the
+job has no apply or AWS resource-mutation permission. Treat the remote state
+as sensitive: this role can read the complete staging state, so keep the
+workflow limited to the trusted manual branch and do not add it to PR jobs.
+
+The reviewed `github-delivery` plan added exactly the role and its inline
+policy: **2 added, 0 changed, 0 destroyed**. The live role trust and lock-file
+write scope were checked after apply, and a follow-up `github-delivery` plan
+reported no changes. The workflow has not yet been pushed or run, so successful
+GitHub OIDC assumption and the remote-state plan remain to be verified.
+
 Review the `github-delivery` plan before applying any new IAM resources.
 Defining or creating a publisher role alone does not publish an image,
 wire a workflow, start staging, or complete the delivery milestone.

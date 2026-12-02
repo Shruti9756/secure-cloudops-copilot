@@ -10,8 +10,13 @@ on:
         required: true
         type: boolean
         default: false
+      plan_staging_terraform:
+        description: "Run a locked, plan-only staging check against remote state (does not refresh AWS resources)"
+        required: true
+        type: boolean
+        default: false
 
-# Only the manual AWS identity and publishing jobs request OIDC permission.
+# Only explicitly requested manual AWS jobs request OIDC permission.
 permissions:
   contents: read
 
@@ -138,6 +143,117 @@ jobs:
           terraform -chdir=infra/terraform/environments/staging validate -no-color
           terraform -chdir=infra/terraform/environments/staging-frontend validate -no-color
           terraform -chdir=infra/terraform/environments/github-delivery validate -no-color
+
+  staging-terraform-plan:
+    name: Staging Terraform plan (plan-only)
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Shruti9756/secure-cloudops-copilot' &&
+      github.ref == 'refs/heads/codex/v04-aws-platform' &&
+      inputs.plan_staging_terraform
+    needs: [terraform-quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: staging-terraform-plan-state
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      EXPECTED_AWS_ACCOUNT_ID: "291667884598"
+      EXPECTED_AWS_ROLE_SESSION_NAME: TerraformStagingPlan-${{ github.run_id }}-${{ github.run_attempt }}
+      AWS_REGION: us-east-1
+      AWS_PAGER: ""
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "0"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+
+      - name: Obtain temporary plan-only credentials through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-east-1
+          audience: sts.amazonaws.com
+          role-to-assume: arn:aws:iam::291667884598:role/secure-cloudops-github-staging-terraform-plan
+          role-session-name: ${{ env.EXPECTED_AWS_ROLE_SESSION_NAME }}
+          role-duration-seconds: 900
+          allowed-account-ids: "291667884598"
+          unset-current-credentials: true
+          translate-env-variables: false
+          output-credentials: false
+          output-env-credentials: true
+          action-timeout-s: 120
+          retry-max-attempts: 3
+
+      - name: Verify the plan-only AWS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          identity = json.loads(
+              subprocess.check_output(
+                  ["aws", "sts", "get-caller-identity", "--region", "us-east-1", "--output", "json"],
+                  text=True,
+              )
+          )
+          account = os.environ["EXPECTED_AWS_ACCOUNT_ID"]
+          session = os.environ["EXPECTED_AWS_ROLE_SESSION_NAME"]
+          expected_arn = (
+              f"arn:aws:sts::{account}:assumed-role/"
+              f"secure-cloudops-github-staging-terraform-plan/{session}"
+          )
+          if identity.get("Account") != account or identity.get("Arn") != expected_arn:
+              raise SystemExit("FAIL: unexpected account or IAM role.")
+          print(f"AWS account: {identity['Account']}")
+          print(f"Assumed role: {identity['Arn']}")
+          print("PASS: staging plan-only OIDC identity verified.")
+          PY
+
+      - name: Initialize staging Terraform with the remote state backend
+        run: terraform -chdir=infra/terraform/environments/staging init -input=false -lockfile=readonly
+
+      - name: Create a locked plan without refreshing AWS resources
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform/environments/staging plan \
+            -input=false \
+            -no-color \
+            -lock-timeout=2m \
+            -refresh=false \
+            -var="aws_region=us-east-1" \
+            -var="aws_account_id=291667884598" \
+            -var="environment=staging" \
+            -var="owner=Shruti" \
+            -var="cost_center=personal-learning" \
+            -var="network_vpc_cidr=10.41.0.0/16" \
+            -var='network_availability_zones=["us-east-1a","us-east-1b"]' \
+            -var="runtime_enabled=false" \
+            -var="staging_document_queue_backend=disabled" \
+            -var="staging_document_storage_backend=disabled"
+          {
+            echo "### Staging Terraform plan"
+            echo "- Authenticated through the manual GitHub OIDC plan-only role."
+            echo "- Compared configuration with the latest remote staging state under the S3 state lock."
+            echo "- Used `-refresh=false`: this does not detect drift in live AWS resources."
+            echo "- No plan file was uploaded; no apply or AWS resource changes were performed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   aws-oidc-smoke:
     name: AWS OIDC identity smoke test
