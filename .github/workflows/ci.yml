@@ -334,7 +334,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'Shruti9756/secure-cloudops-copilot' &&
-      github.ref == 'refs/heads/codex/v04-aws-platform'
+      github.ref == 'refs/heads/codex/v04-aws-platform' &&
+      inputs.publish_api_image
     needs: [api-quality, secret-scan]
     outputs:
       image_archive_sha256: ${{ steps.export-image.outputs.sha256 }}
