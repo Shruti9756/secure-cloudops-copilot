@@ -251,7 +251,7 @@ jobs:
             echo "### Staging Terraform plan"
             echo "- Authenticated through the manual GitHub OIDC plan-only role."
             echo "- Compared configuration with the latest remote staging state under the S3 state lock."
-            echo "- Used `-refresh=false`: this does not detect drift in live AWS resources."
+            echo '- Used `-refresh=false`: this does not detect drift in live AWS resources.'
             echo "- No plan file was uploaded; no apply or AWS resource changes were performed."
           } >> "$GITHUB_STEP_SUMMARY"
 
