@@ -1,11 +1,11 @@
-ephemeral "aws_secretsmanager_random_password" "cache_auth" {
-  password_length     = 48
-  exclude_punctuation = true
+ephemeral "random_password" "cache_auth" {
+  length  = 48
+  special = false
 }
 
 resource "aws_secretsmanager_secret_version" "cache_auth" {
   secret_id                = aws_secretsmanager_secret.cache_auth_token.id
-  secret_string_wo         = ephemeral.aws_secretsmanager_random_password.cache_auth.random_password
+  secret_string_wo         = ephemeral.random_password.cache_auth.result
   secret_string_wo_version = 1
 }
 

@@ -4,14 +4,14 @@ resource "aws_secretsmanager_secret" "api_database_password" {
   recovery_window_in_days = 7
 }
 
-ephemeral "aws_secretsmanager_random_password" "api_database" {
-  password_length     = 48
-  exclude_punctuation = true
+ephemeral "random_password" "api_database" {
+  length  = 48
+  special = false
 }
 
 resource "aws_secretsmanager_secret_version" "api_database_password" {
   secret_id                = aws_secretsmanager_secret.api_database_password.id
-  secret_string_wo         = ephemeral.aws_secretsmanager_random_password.api_database.random_password
+  secret_string_wo         = ephemeral.random_password.api_database.result
   secret_string_wo_version = 1
 }
 
